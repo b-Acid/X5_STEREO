@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>立体相机控制台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.4rem;
+    margin-bottom: 16px;
+    color: #a0c4ff;
+    letter-spacing: 1px;
+  }
+
+  /* Preview grid */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .preview-box {
+    background: #0d0d1a;
+    border: 1px solid #334;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .preview-box h3 {
+    background: #16213e;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    color: #7eb8f7;
+  }
+  .preview-box img {
+    width: 100%;
+    display: block;
+    min-height: 120px;
+    object-fit: contain;
+    background: #111;
+  }
+
+  /* Control panel */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .btn {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-record  { background: #2e7d32; color: #fff; }
+  .btn-stop    { background: #c62828; color: #fff; }
+  .btn-capture { background: #1565c0; color: #fff; }
+  .btn-status  { background: #424242; color: #ddd; }
+  .btn-awb     { background: #6a1b9a; color: #fff; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Output dir */
+  .output-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .output-row label { font-size: 0.85rem; color: #aaa; white-space: nowrap; }
+  .output-row input {
+    flex: 1;
+    min-width: 160px;
+    padding: 6px 10px;
+    background: #16213e;
+    border: 1px solid #445;
+    border-radius: 5px;
+    color: #e0e0e0;
+    font-size: 0.85rem;
+  }
+
+  /* ISP section */
+  .isp-panel {
+    background: #16213e;
+    border: 1px solid #334;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+  }
+  .isp-panel h3 {
+    font-size: 0.9rem;
+    color: #7eb8f7;
+    margin-bottom: 10px;
+  }
+  .isp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .isp-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .isp-row label {
+    font-size: 0.78rem;
+    color: #aaa;
+    display: flex;
+    justify-content: space-between;
+  }
+  .isp-row label span { color: #a0c4ff; font-weight: bold; }
+  .isp-row input[type=range] {
+    width: 100%;
+    accent-color: #4e9af1;
+  }
+  .btn-isp {
+    background: #374151;
+    color: #ddd;
+    margin-top: 10px;
+  }
+
+  /* Status bar */
+  #status-bar {
+    background: #0d0d1a;
+    border: 1px solid #334;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    color: #aaa;
+    min-height: 2.5em;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .ok    { color: #81c784; }
+  .error { color: #e57373; }
+</style>
+</head>
+<body>
+
+<h1>立体相机 Web 控制台</h1>
+
+<!-- Output directory + FPS -->
+<div class="output-row">
+  <label>输出目录：</label>
+  <input type="text" id="output-dir" value="/home/sunrise/record_data" placeholder="/userdata">
+  <label>录制帧率：</label>
+  <select id="record-fps" style="padding:6px 10px;background:#16213e;border:1px solid #445;border-radius:5px;color:#e0e0e0;font-size:0.85rem;">
+    <option value="1">1 fps</option>
+    <option value="2">2 fps</option>
+    <option value="5">5 fps</option>
+    <option value="10" selected>10 fps</option>
+    <option value="15">15 fps</option>
+    <option value="30">30 fps</option>
+  </select>
+</div>
+
+<!-- Preview -->
+<div class="preview-grid">
+  <div class="preview-box">
+    <h3>左目 (Left)</h3>
+    <img id="img-left" src="/stream/left" alt="left stream">
+  </div>
+  <div class="preview-box">
+    <h3>右目 (Right)</h3>
+    <img id="img-right" src="/stream/right" alt="right stream">
+  </div>
+</div>
+
+<!-- Control buttons -->
+<div class="controls">
+  <button class="btn btn-record"  id="btn-record"  onclick="recordStart()">开始录制</button>
+  <button class="btn btn-stop"    id="btn-stop"    onclick="recordStop()">停止录制</button>
+  <button class="btn btn-capture"                  onclick="capture()">拍照 (PNG)</button>
+  <button class="btn btn-status"                   onclick="refreshStatus()">刷新状态</button>
+  <button class="btn btn-awb"                      onclick="autoAwb()">自动白平衡</button>
+</div>
+
+<!-- ISP parameters -->
+<div class="isp-panel">
+  <h3>ISP 参数调节</h3>
+  <div class="isp-grid">
+
+    <div class="isp-row">
+      <label>曝光时间 (exp_time, s) <span id="lbl-exp">0.010</span></label>
+      <input type="range" id="sl-exp" min="0.0001" max="0.05" step="0.0001" value="0.010"
+             oninput="document.getElementById('lbl-exp').textContent=parseFloat(this.value).toFixed(4)">
+    </div>
+
+    <div class="isp-row">
+      <label>模拟增益 (again) <span id="lbl-again">1.0</span></label>
+      <input type="range" id="sl-again" min="1" max="16" step="0.1" value="1.0"
+             oninput="document.getElementById('lbl-again').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="isp-row">
+      <label>数字增益 (dgain) <span id="lbl-dgain">1.0</span></label>
+      <input type="range" id="sl-dgain" min="1" max="4" step="0.1" value="1.0"
+             oninput="document.getElementById('lbl-dgain').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <div class="isp-row">
+      <label>AWB R增益 <span id="lbl-rgain">0</span></label>
+      <input type="range" id="sl-rgain" min="0" max="4" step="0.01" value="0"
+             oninput="document.getElementById('lbl-rgain').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+    <div class="isp-row">
+      <label>AWB B增益 <span id="lbl-bgain">0</span></label>
+      <input type="range" id="sl-bgain" min="0" max="4" step="0.01" value="0"
+             oninput="document.getElementById('lbl-bgain').textContent=parseFloat(this.value).toFixed(2)">
+    </div>
+
+  </div>
+  <button class="btn btn-isp" onclick="applyISP()">应用 ISP 参数</button>
+</div>
+
+<!-- Status bar -->
+<div id="status-bar">就绪</div>
+
+<script>
+function outputDir() {
+  return document.getElementById('output-dir').value.trim() || '/userdata';
+}
+
+function setStatus(msg, cls) {
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = cls || '';
+}
+
+async function apiPost(url, params) {
+  const qs = new URLSearchParams(params).toString();
+  const full = qs ? `${url}?${qs}` : url;
+  try {
+    const resp = await fetch(full, { method: 'POST' });
+    const data = await resp.json();
+    return data;
+  } catch(e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+async function apiGet(url, params) {
+  const qs = new URLSearchParams(params).toString();
+  const full = qs ? `${url}?${qs}` : url;
+  try {
+    const resp = await fetch(full);
+    const data = await resp.json();
+    return data;
+  } catch(e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+async function recordStart() {
+  setStatus('正在发送开始录制命令...');
+  const fps = parseInt(document.getElementById('record-fps').value);
+  const r = await apiPost('/record/start', { output_dir: outputDir(), fps });
+  if (r.ok) {
+    setStatus(`录制中 → ${r.file || ''}  frames=${r.frames||0}`, 'ok');
+  } else {
+    setStatus(`错误: ${r.error || JSON.stringify(r)}`, 'error');
+  }
+}
+
+async function recordStop() {
+  setStatus('正在发送停止录制命令...');
+  const r = await apiPost('/record/stop');
+  if (r.ok) {
+    setStatus(`已停止录制  frames=${r.frames||0}  file=${r.file||''}`, 'ok');
+  } else {
+    setStatus(`错误: ${r.error || JSON.stringify(r)}`, 'error');
+  }
+}
+
+async function capture() {
+  setStatus('正在拍照...');
+  const r = await apiPost('/capture', { output_dir: outputDir() });
+  if (r.ok) {
+    setStatus(`拍照成功: ${(r.files||[]).join(', ')}`, 'ok');
+  } else {
+    setStatus(`拍照失败: ${r.error || JSON.stringify(r)}`, 'error');
+  }
+}
+
+async function refreshStatus() {
+  const r = await apiGet('/status');
+  if (r.ok !== undefined) {
+    const rec = r.recording ? '录制中' : '空闲';
+    setStatus(`状态: ${rec}  frames=${r.frames||0}  file=${r.file||''}`,
+              r.recording ? 'ok' : '');
+  } else {
+    setStatus(`${JSON.stringify(r)}`, 'error');
+  }
+}
+
+async function autoAwb() {
+  setStatus('正在触发自动白平衡，约需 5 秒...');
+  const r = await apiPost('/isp/auto_awb');
+  if (r.ok) {
+    setStatus('自动白平衡已触发，等待收敛并锁定...', 'ok');
+  } else {
+    setStatus(`错误: ${r.error || JSON.stringify(r)}`, 'error');
+  }
+}
+
+async function applyISP() {
+  const params = {
+    exp_time:  parseFloat(document.getElementById('sl-exp').value),
+    again:     parseFloat(document.getElementById('sl-again').value),
+    dgain:     parseFloat(document.getElementById('sl-dgain').value),
+    awb_rgain: parseFloat(document.getElementById('sl-rgain').value),
+    awb_bgain: parseFloat(document.getElementById('sl-bgain').value),
+  };
+  setStatus('正在应用 ISP 参数...');
+  const r = await apiPost('/isp', params);
+  if (r.ok) {
+    setStatus(`ISP 参数已应用`, 'ok');
+  } else {
+    setStatus(`ISP 错误: ${r.error || JSON.stringify(r)}`, 'error');
+  }
+}
+
+// Reload MJPEG streams on error (browser may kill stream after long pause)
+function setupStreamReload(imgId) {
+  const img = document.getElementById(imgId);
+  img.onerror = () => {
+    setTimeout(() => {
+      const src = img.src.split('?')[0];
+      img.src = src + '?t=' + Date.now();
+    }, 2000);
+  };
+}
+setupStreamReload('img-left');
+setupStreamReload('img-right');
+
+// Auto-refresh status every 5 seconds
+setInterval(refreshStatus, 5000);
+</script>
+</body>
+</html>
